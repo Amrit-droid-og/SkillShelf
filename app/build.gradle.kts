@@ -11,8 +11,8 @@ android {
         applicationId = "com.skillshelf.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "3.0"
+        versionCode = 4
+        versionName = "3.1"
     }
     signingConfigs {
         // Updates only install over an app signed with the same key: keep a backup of this file.
