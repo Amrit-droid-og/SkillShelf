@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="fire" android:icon="@drawable/shortcut_fire" android:shortcutShortLabel="@string/shortcut_fire">
+        <intent android:action="com.skillshelf.app.FIRE" android:targetPackage="com.skillshelf.app" android:targetClass="com.skillshelf.app.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="install" android:icon="@drawable/shortcut_install" android:shortcutShortLabel="@string/shortcut_install">
+        <intent android:action="com.skillshelf.app.INSTALL" android:targetPackage="com.skillshelf.app" android:targetClass="com.skillshelf.app.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="history" android:icon="@drawable/shortcut_history" android:shortcutShortLabel="@string/shortcut_history">
+        <intent android:action="com.skillshelf.app.HISTORY" android:targetPackage="com.skillshelf.app" android:targetClass="com.skillshelf.app.MainActivity" />
+    </shortcut>
+</shortcuts>
