@@ -64,6 +64,7 @@ private fun AddInput(store: Store, state: Install?, onClose: () -> Unit) {
                 supportingText = { Text(if (state is Install.Failed) state.message else "A repo with many skills lets you pick several.") },
             )
             Button({ store.fetch(url) }, Modifier.fillMaxWidth(), enabled = url.isNotBlank() && state !is Install.Loading) { Text("Preview") }
+            AssistantCard(store, busy = state is Install.Loading)
             AnimatedContent(state as? Install.Loading, label = "loading") { loading ->
                 if (loading != null) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -81,6 +82,35 @@ private fun AddInput(store: Store, state: Install?, onClose: () -> Unit) {
                         if (text.isNotBlank()) Button({ store.paste(text) }, Modifier.fillMaxWidth()) { Text("Preview pasted text") }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Only does anything with the user's own API key. */
+@Composable
+private fun AssistantCard(store: Store, busy: Boolean) {
+    var request by rememberSaveable { mutableStateOf("") }
+    var key by remember { mutableStateOf("") } // never saved into instance state
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("AI skill maker (your own key)", style = MaterialTheme.typography.titleSmall)
+            if (store.hasKey) {
+                OutlinedTextField(request, { request = it }, Modifier.fillMaxWidth(), label = { Text("What skill do you need?") }, maxLines = 4)
+                Button({ store.askAi(request) }, Modifier.fillMaxWidth(), enabled = request.isNotBlank() && !busy) { Text("Search and create") }
+                if (store.aiReply.isNotEmpty()) Text(store.aiReply, style = MaterialTheme.typography.bodySmall)
+            } else {
+                Text(
+                    "Paste a Claude API key to let Claude search the web and write skills for you. The key is encrypted on this phone. " +
+                        "Requests go to Anthropic and are billed to your account.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedTextField(
+                    key, { key = it }, Modifier.fillMaxWidth(), label = { Text("API key") }, singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password),
+                )
+                Button({ store.saveKey(key); key = "" }, enabled = key.isNotBlank()) { Text("Save key") }
             }
         }
     }
@@ -170,7 +200,7 @@ private fun ReviewOne(store: Store, draft: Skill, onDone: () -> Unit) {
     fun edited() = draft.copy(name = oneLine(name).ifEmpty { draft.name }, tags = parseTags(tags))
     fun save(skill: Skill) {
         haptic()
-        store.put(skill)
+        if (!store.put(skill)) return // library full: stay here so nothing is lost
         store.say("Saved “${skill.name}”")
         onDone()
     }

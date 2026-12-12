@@ -182,4 +182,61 @@ class CoreTest {
         assertTrue(buildBundle("t", s, false, "Be brief").contains("# Output style\n\nBe brief"))
         File("src/main/assets/pro").listFiles()!!.forEach { assertTrue(parseSkill(File(it, "SKILL.md").readText()).description.isNotEmpty()) }
     }
+
+    @Test fun freePlanLimit() {
+        assertEquals(1, roomFor(19, false))
+        assertEquals(0, roomFor(27, false))
+        assertTrue(roomFor(27, true) > 1000)
+    }
+
+    @Test fun agentQueuesSkillsForReview() {
+        val replies = ArrayDeque(
+            listOf(
+                """{"stop_reason":"pause_turn","content":[{"type":"server_tool_use","id":"s","name":"web_search","input":{}}]}""",
+                """{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"t","name":"add_skill","input":{"name":"N","description":"D","markdown":"Do it\u200b well"}}]}""",
+                """{"stop_reason":"end_turn","content":[{"type":"text","text":"Done"}]}""",
+            ),
+        )
+        val sent = mutableListOf<String>()
+        val result = runAgent("make one") { body -> sent += body; 200 to replies.removeFirst() }
+        assertEquals("Done", result.reply)
+        assertEquals(listOf("N" to "Do it well"), result.drafts.map { it.name to it.content })
+        assertTrue(sent[2].contains("tool_result") && sent[2].contains("\"tool_use_id\":\"t\""))
+        assertThrows(FetchError::class.java) { runAgent("x") { 401 to "{}" } }
+    }
+
+    @Test fun licenceIsBoundToOnePhoneAndKey() {
+        val pair = java.security.KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        val public = java.util.Base64.getEncoder().encodeToString(pair.public.encoded)
+        val licence = java.security.Signature.getInstance("SHA256withRSA").run {
+            initSign(pair.private)
+            update("skillshelf-premium-v1:AAAAAAAAAAAA".toByteArray())
+            java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(sign())
+        }
+        assertTrue(validLicense(" $licence\n", "AAAAAAAAAAAA", public))
+        assertFalse(validLicense(licence, "BBBBBBBBBBBB", public))
+        assertFalse(validLicense(licence, "AAAAAAAAAAAA")) // signed by someone else's key
+        for (bad in listOf("", "412345678901", "!!!")) assertFalse(validLicense(bad, "AAAAAAAAAAAA"))
+    }
+
+    /** The seller's script and the app must agree. Runs only where the private key is. */
+    @Test fun sellerScriptMakesValidLicences() {
+        assumeTrue(File(System.getProperty("user.home"), ".android/skillshelf-license.pem").exists())
+        val log = File.createTempFile("sales", ".txt").apply { deleteOnExit() }
+        fun run(device: String): Pair<Int, String> {
+            val p = ProcessBuilder("sh", "../license.sh", device, "412345678901").apply { environment()["SALES_LOG"] = log.path }.start()
+            val out = p.inputStream.bufferedReader().readText().trim()
+            return p.waitFor() to out
+        }
+        val (code, licence) = run("abcdef012345")
+        assertEquals(0, code)
+        assertTrue(validLicense(licence, "ABCDEF012345"))
+        assertEquals(1, run("000000000000").first) // one payment cannot unlock a second phone
+    }
+
+    @Test fun upiReply() {
+        assertEquals("412345678901", upiRef("txnId=A1&Status=SUCCESS&ApprovalRefNo=412345678901"))
+        assertNull(upiRef("Status=FAILURE&ApprovalRefNo=412345678901"))
+        assertNull(upiRef(""))
+    }
 }

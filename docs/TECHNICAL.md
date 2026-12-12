@@ -142,6 +142,21 @@ apps can no longer update; if it leaks, others can sign updates.
 
 ## Premium
 
-The unlock code is the 12-digit UPI reference. Only its format is checked: there is no server, so any
-12 digits unlock it, and this source is public. Treat ₹29 as an honour payment. To enforce it, have the
-seller check the payment and issue a signed licence that the app verifies with a public key.
+A licence is an RSA-2048 signature over one phone's device code, checked at every start against the
+public key in `Core.kt`. To sell one: confirm in your UPI app that the money with the buyer's UTR arrived,
+then run `./license.sh <device code> <UTR>` and send back what it prints.
+
+The private key is `~/.android/skillshelf-license.pem`. **Back it up and never share it.** Sales are logged
+in `~/.android/skillshelf-sales.txt`. Because this source is public, someone who can build Android apps
+can still compile a copy with the check removed.
+
+### Automatic unlocking
+
+`tools/mailer.gs` confirms payments from FamApp's emails and returns the licence. Setup, once:
+
+1. script.google.com (the Gmail that gets FamApp's emails) → New project → paste `tools/mailer.gs`.
+2. Project Settings → Script properties → add `PRIVATE_KEY` = the contents of `~/.android/skillshelf-license.pem`.
+3. Run `setup`, allow access, and check the log.
+4. Deploy → New deployment → Web app (Execute as: Me, access: Anyone). Put the URL in `KEY_SERVICE_URL` in `Core.kt` and release.
+
+Test the script with `node tools/mailer.test.js`.

@@ -236,6 +236,11 @@ fun SettingsScreen(store: Store, go: (String) -> Unit) {
                 modifier = Modifier.clickable { go("premium") },
             )
 
+            if (store.hasKey) {
+                section("AI skill maker")
+                OutlinedButton({ store.removeKey() }) { Text("Remove API key") }
+            }
+
             section("Updates")
             Toggle("Update automatically", "Installs new releases from GitHub", store.autoUpdate) { store.autoUpdate = it }
             OutlinedButton({ store.checkUpdate(manual = true) }) { Text("Check now · v${BuildConfig.VERSION_NAME}") }

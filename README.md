@@ -3,7 +3,9 @@
 <p align="center"><b>Give any AI a new skill. Tap. Type. Fire.</b></p>
 <p align="center">
 <a href="https://github.com/Amrit-droid-og/SkillShelf/releases/latest/download/SkillShelf.apk"><b>⬇ Download the APK</b></a> ·
-<a href="docs/promo.mp4">▶ Watch the promo</a>
+<a href="https://amrit-droid-og.github.io/SkillShelf/">🌐 Website and install guide</a> ·
+<a href="docs/ad.mp4">▶ Watch the ad</a> ·
+<a href="docs/promo.mp4">Full tour</a>
 </p>
 
 <p align="center"><img src="docs/demo.gif" width="300" alt="Typing a task and firing a skill"></p>
@@ -31,7 +33,11 @@ sends them, with your task, to ChatGPT, Claude, Gemini or any app that accepts a
 
 | | Free | Premium |
 |---|:-:|:-:|
-| Library, GitHub import, Fire, history, widget, backup | ✅ | ✅ |
+| GitHub import, Fire, history, widget, backup | ✅ | ✅ |
+| Skills in library | 20 | Unlimited |
+| Several skills in one prompt | | ✅ |
+| AI skill maker (your own API key) | ✅ | ✅ |
+| Support the creator ♥ | | ✅ |
 | Output styles: Concise, Step by step, Critic, Ask first | | ✅ |
 | Skill stacks: a saved combination in one tap | | ✅ |
 | 5 Pro skills: deep research, debugging, decisions, résumé, email | | ✅ |
@@ -41,11 +47,14 @@ sends them, with your task, to ChatGPT, Claude, Gemini or any app that accepts a
 **Install.** Download the APK, open it, and allow installs from your browser when Android asks
 (Android 8 or newer).
 
-**Fire a skill.** Tap ⚡ on a skill, type what you want, tap **Fire**, pick your AI app. To combine skills,
-tap their circles first, then **Fire N**. Hold the Fire button to jump straight to one AI app.
+**Fire a skill.** Tap ⚡ on a skill, type what you want, tap **Fire**, pick your AI app. With Premium, tap several
+circles, then **Fire N**, to combine skills in one prompt. Hold the Fire button to jump straight to one AI app.
 
 **Add skills.** Tap **Add skill** and paste `owner/repo` or a GitHub link, share a link or `.md` file into
 SkillShelf, or paste markdown. Read the preview, then save.
+
+**AI skill maker (bring your own key).** Tap **Add skill**, paste a Claude API key, and describe the skill
+you need. Claude searches the web and drafts it; you review before it is saved. Usage is billed to your key.
 
 **Organise.** Hold a skill to pin, edit, disable or delete it. Search by name or `#tag`.
 
@@ -54,10 +63,14 @@ SkillShelf, or paste markdown. Read the preview, then save.
 **Get Premium.**
 1. Settings → **Get Premium · ₹29**.
 2. Tap **Pay ₹29 with UPI**, or send ₹29 to `amritpanda@fam` from any UPI app.
-3. Open the payment receipt, copy the **12-digit UPI reference (UTR)**.
-4. Paste it and tap **Unlock Premium**.
+3. Enter the **12-digit UPI reference (UTR)** from the receipt and tap **Send request to the creator**.
+4. Paste the licence you get back and tap **Unlock Premium**. It works on that phone only.
 
 **Updates.** Automatic. To check by hand: Settings → **Check now**.
+
+## Ad kit
+
+[Ad video](docs/ad.mp4) · [Square](docs/ads/square.png) · [Story](docs/ads/story.png) · [Banner](docs/ads/banner.png)
 
 ## For developers
 

@@ -186,7 +186,7 @@ private class Step(val icon: ImageVector, val title: String, val text: String)
 private val STEPS = listOf(
     Step(Icons.Filled.AutoStories, "A skill is know-how", "A short written guide that tells an AI how to do something well: summarize, review code, take notes. Eight are already in your library."),
     Step(Icons.Filled.Download, "Add your own", "Paste a GitHub link, share one into SkillShelf, or paste markdown. You see it before it is saved."),
-    Step(Icons.Filled.Bolt, "Fire it", "Tap ⚡ on a skill, type your task, tap Fire. Tick several skills to combine them."),
+    Step(Icons.Filled.Bolt, "Fire it", "Tap ⚡ on a skill, type your task, tap Fire. Premium can combine several skills in one prompt."),
     Step(Icons.Filled.IosShare, "Send it to any AI", "You get one markdown file in the share sheet: your task plus the skills. Nothing is installed in other apps."),
 )
 

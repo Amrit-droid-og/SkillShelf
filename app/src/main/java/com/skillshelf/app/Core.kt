@@ -318,6 +318,35 @@ fun isNewer(candidate: String, current: String): Boolean {
     return false
 }
 
-/** A UPI reference number is 12 digits. Format only: there is no server to confirm the payment. */
+/** A UPI reference number is 12 digits. Only used in the request sent to the seller. */
 fun utrOf(input: String): String? =
     input.filterNot { it.isWhitespace() }.takeIf { u -> u.length == 12 && u.all { it in '0'..'9' } && u.toSet().size > 2 }
+
+const val FREE_LIMIT = 20
+
+/** How many more skills the library accepts. Skills already there are never removed. */
+fun roomFor(count: Int, premium: Boolean) = if (premium) Int.MAX_VALUE else maxOf(0, FREE_LIMIT - count)
+
+/** Public half of the licence key. The private half never leaves the seller's computer. */
+const val LICENSE_KEY = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuc/dmLhgRg3OZY14wziJrLM6s6lgKkjBbUNQ4faQJfB7DNk5eHIwmV2JmyTuZRgD+k8MrEB/n8HWJgJrw8qDfNboRCrZAYQ6YyZpiUGP0Jvoiatx/+f1Y2OY/k71rZ4C82WFHEihdWRJEuN2X9pLTfxS/SYsU9ZbcHXKWwmJ3EYCrG8/VYnavUYBbYJlQs/sdgypmoUq8Vcy+8OTKiND1M3L0n0bptCwYt7+K0+kfM0YD54P9o30Q4Cx1EbU1j6BQFYuxeqe7oTS4xzQtpL0K2GB5F7muaLLIYmiYC4buTfJyCWZZWSTLgNpB7MEzrONoWjYUK8ubMPrdTcUMRTRxQIDAQAB"
+
+/** A licence is the seller's signature over one phone's device code. */
+fun validLicense(license: String, deviceCode: String, publicKey: String = LICENSE_KEY): Boolean = runCatching {
+    val key = java.security.KeyFactory.getInstance("RSA")
+        .generatePublic(java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(publicKey)))
+    java.security.Signature.getInstance("SHA256withRSA").run {
+        initVerify(key)
+        update("skillshelf-premium-v1:$deviceCode".toByteArray())
+        verify(java.util.Base64.getUrlDecoder().decode(license.filterNot { it.isWhitespace() }))
+    }
+}.getOrDefault(false)
+
+/** Web app URL of tools/mailer.gs. Empty until it is deployed; then buyers unlock by themselves. */
+const val KEY_SERVICE_URL = ""
+
+/** The 12-digit reference in a UPI app's reply ("Status=SUCCESS&ApprovalRefNo=…"), if the payment went through. */
+fun upiRef(response: String): String? {
+    val fields = response.split('&').associate { it.substringBefore('=').trim().lowercase() to it.substringAfter('=', "").trim() }
+    if (!fields["status"].equals("success", ignoreCase = true)) return null
+    return listOf("approvalrefno", "txnref", "txnid").firstNotNullOfOrNull { utrOf(fields[it].orEmpty()) }
+}

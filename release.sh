@@ -9,7 +9,8 @@ code=$(($(sed -n 's/.*versionCode = \([0-9]*\).*/\1/p' app/build.gradle.kts) + 1
 sed -i "s/versionCode = [0-9]*/versionCode = $code/; s/versionName = \"[^\"]*\"/versionName = \"$1\"/" app/build.gradle.kts
 JAVA_HOME=${JAVA_HOME:-$HOME/Android/jdk} ./gradlew testDebugUnitTest assembleRelease
 cp app/build/outputs/apk/release/app-release.apk SkillShelf.apk
-git commit -am "Release $1"
+git add -A
+git commit -m "Release $1" ${TRAILER:+-m "$TRAILER"}
 git push
 gh release create "v$1" SkillShelf.apk --title "SkillShelf $1" --notes "${2:-SkillShelf $1}"
 rm SkillShelf.apk

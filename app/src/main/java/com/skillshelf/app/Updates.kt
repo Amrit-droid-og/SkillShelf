@@ -13,6 +13,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
+private const val MAX_APK_BYTES = 50 * 1024 * 1024
 const val REPO = "Amrit-droid-og/SkillShelf"
 
 class Release(val version: String, val apkUrl: String)
@@ -39,7 +40,11 @@ fun installRelease(context: Context, release: Release) {
     c.readTimeout = 30_000
     try {
         if (c.responseCode != 200) throw FetchError("Download failed (HTTP ${c.responseCode})")
-        c.inputStream.use { input -> file.outputStream().use(input::copyTo) }
+        c.inputStream.use { input ->
+            val bytes = readUpTo(input, MAX_APK_BYTES + 1)
+            if (bytes.size > MAX_APK_BYTES) throw FetchError("Update is unexpectedly large")
+            file.writeBytes(bytes)
+        }
     } finally {
         c.disconnect()
     }

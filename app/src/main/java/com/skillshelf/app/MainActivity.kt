@@ -100,6 +100,10 @@ private fun Root(store: Store, deepLink: String?, onDeepLink: () -> Unit) {
         Guide { store.guided = true }
         return
     }
+    if (!store.offerSeen && !store.premium) {
+        OfferScreen(onSkip = { store.offerSeen = true }, onContinue = { store.offerSeen = true; store.wantPremium = true })
+        return
+    }
     // Routes: tabs, "add", "compose", "skill:<id>", "edit:<id>", "update:<id>", "entry:<id>".
     val stackSaver = listSaver<List<String>, String>({ ArrayList(it) }, { it })
     var stack by rememberSaveable(stateSaver = stackSaver) { mutableStateOf(listOf("library")) }
@@ -116,6 +120,13 @@ private fun Root(store: Store, deepLink: String?, onDeepLink: () -> Unit) {
         }
     }
     BackHandler(stack.size > 1) { popFrom(route) }
+    LaunchedEffect(Unit) { store.resumeClaim() }
+    LaunchedEffect(store.wantPremium) {
+        if (store.wantPremium) {
+            store.wantPremium = false
+            push("premium")
+        }
+    }
 
     val pages = rememberSaveableStateHolder() // keeps search and scroll per screen
     val snackbar = remember { SnackbarHostState() }

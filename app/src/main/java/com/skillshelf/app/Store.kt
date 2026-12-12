@@ -17,6 +17,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -82,8 +83,17 @@ class Store(private val context: Context) {
     var tipSeen by bool("tipSeen", false)
     var autoUpdate by bool("autoUpdate", true)
     private var lastCheck by string("lastCheck")
-    var premium by bool("premium", false)
-    private var receipt by string("receipt")
+    /** Identifies this phone to the seller. Survives reinstalls, differs on every phone. */
+    @android.annotation.SuppressLint("HardwareIds") // only ever leaves the phone when the buyer sends it
+    val deviceCode: String = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ANDROID_ID).orEmpty().toByteArray())
+        .take(6).joinToString("") { "%02X".format(it) }
+    private var license by string("license")
+    // Checked every start. Updates keep both, so Premium never has to be entered again.
+    var premium by mutableStateOf(
+        validLicense(prefs.getString("license", "") ?: "", deviceCode) || prefs.getBoolean("premium", false), // 3.0 buyers
+    )
+        private set
     private var styleName by string("style")
     var style: String
         get() = if (premium) styleName else ""
@@ -91,6 +101,15 @@ class Store(private val context: Context) {
     /** Saved skill combinations, each "label\tid,id". */
     var stacks by list("stacks")
     private var seenClip by string("seenClip")
+
+    var offerSeen by bool("offerSeen", false)
+    var wantPremium by mutableStateOf(false)
+    private fun upsell(text: String) { snack = Snack(text, "Upgrade") { wantPremium = true } }
+
+    private val secrets = Secrets(context)
+    var hasKey by mutableStateOf(secrets.has())
+        private set
+    var aiReply by mutableStateOf("")
 
     /** The composer is its own autosaved draft. */
     var task by string("task")
@@ -159,9 +178,18 @@ class Store(private val context: Context) {
     }
 
     fun skill(id: String) = skills.firstOrNull { it.id == id }
-    fun put(skill: Skill) = updateSkills(
-        if (skills.any { it.id == skill.id }) skills.map { if (it.id == skill.id) skill else it } else skills + skill,
-    )
+    private fun libraryFull() = upsell("Free plan holds $FREE_LIMIT skills. Delete one or go Premium.")
+
+    /** False if a new skill does not fit the plan. */
+    fun put(skill: Skill): Boolean {
+        val exists = skills.any { it.id == skill.id }
+        if (!exists && roomFor(skills.size, premium) == 0) {
+            libraryFull()
+            return false
+        }
+        updateSkills(if (exists) skills.map { if (it.id == skill.id) skill else it } else skills + skill)
+        return true
+    }
 
     fun delete(id: String) {
         val index = skills.indexOfFirst { it.id == id }
@@ -169,17 +197,23 @@ class Store(private val context: Context) {
         val gone = skills[index]
         updateSkills(skills - gone)
         snack = Snack("Deleted “${gone.name}”", "Undo") {
-            updateSkills(skills.toMutableList().apply { add(index.coerceAtMost(size), gone) })
+            // Otherwise delete, add, undo would slip past the limit.
+            if (roomFor(skills.size, premium) == 0) libraryFull()
+            else updateSkills(skills.toMutableList().apply { add(index.coerceAtMost(size), gone) })
         }
     }
 
     // ---- composer ----
 
     /** Selected, existing, enabled skills in the user's order. */
-    fun chosen() = selected.mapNotNull { skill(it) }.filter { it.enabled }
+    fun chosen() = selected.mapNotNull { skill(it) }.filter { it.enabled }.take(if (premium) Int.MAX_VALUE else 1)
 
     fun toggle(id: String) {
-        selected = if (id in selected) selected - id else selected + id
+        selected = when {
+            id in selected -> selected - id
+            premium || chosen().isEmpty() -> selected.filter { skill(it) != null } + id
+            else -> listOf(id).also { upsell("Several skills in one prompt is Premium") }
+        }
     }
 
     fun bundle(task: String = this.task) =
@@ -194,9 +228,42 @@ class Store(private val context: Context) {
 
     // ---- premium ----
 
+    private var payRef by string("payRef")
+    var claiming by mutableStateOf(false)
+        private set
+
+    /** Asks the key service for this phone's licence until the payment email has arrived (10 minutes). */
+    fun claim(ref: String) {
+        if (claiming || premium) return
+        payRef = ref
+        claiming = true
+        scope.launch {
+            repeat(40) {
+                val json = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val r = realHttp.get("$KEY_SERVICE_URL?code=$deviceCode&ref=$ref", "application/json", 4096)
+                        org.json.JSONObject(String(r.body))
+                    }.getOrNull()
+                }
+                when (json?.optString("status")) {
+                    "ok" -> { unlock(json.optString("key")); claiming = false; return@launch }
+                    "error" -> { payRef = ""; claiming = false; say(json.optString("message")); return@launch }
+                }
+                delay(15_000)
+            }
+            claiming = false
+            say("Payment not found yet. Tap Unlock Premium again later.")
+        }
+    }
+
+    /** A payment that was still unconfirmed when the app closed. */
+    fun resumeClaim() {
+        if (KEY_SERVICE_URL.isNotEmpty() && payRef.isNotEmpty() && !premium) claim(payRef)
+    }
+
     fun unlock(code: String) {
-        val utr = utrOf(code) ?: return say("Enter the 12-digit UPI reference from your receipt")
-        receipt = utr
+        if (!validLicense(code, deviceCode)) return say("That licence is not valid for this phone")
+        license = code.filterNot { it.isWhitespace() }
         premium = true
         val pro = context.assets.list("pro").orEmpty().sorted().map { slug ->
             val text = context.assets.open("pro/$slug/SKILL.md").bufferedReader().use { it.readText() }
@@ -402,14 +469,42 @@ class Store(private val context: Context) {
     fun saveAll(drafts: List<Skill>) {
         var list = skills
         var saved = 0
+        var full = false
         for (d in drafts) {
             val old = existing(d)
             if (old?.content == d.content) continue
+            if (old == null && roomFor(list.size, premium) == 0) { full = true; continue }
             list = if (old == null) list + d else list.map { if (it.id == old.id) updated(old, d) else it }
             saved++
         }
         updateSkills(list)
-        say(if (saved == drafts.size) "Saved $saved skill(s)" else "Saved $saved, skipped ${drafts.size - saved} already installed")
+        when {
+            full -> upsell("Saved $saved. The free plan holds $FREE_LIMIT skills.")
+            saved == drafts.size -> say("Saved $saved skill(s)")
+            else -> say("Saved $saved, skipped ${drafts.size - saved} already installed")
+        }
+    }
+
+    // ---- AI assistant (bring your own key) ----
+
+    fun saveKey(key: String) {
+        runCatching { secrets.save(key.trim()) }.onFailure { return say("Could not store the key: ${it.message}") }
+        hasKey = true
+    }
+
+    fun removeKey() {
+        secrets.clear()
+        hasKey = false
+    }
+
+    fun askAi(request: String) {
+        val key = secrets.load() ?: return say("Add your API key again").also { removeKey() }
+        aiReply = ""
+        run("Searching and writing… this can take a minute") {
+            val result = withContext(Dispatchers.IO) { runAgent(request, anthropicPost(key)) }
+            aiReply = result.reply
+            if (result.drafts.isEmpty()) Install.Failed("No skill was created.") else Install.Review(result.drafts)
+        }
     }
 
     // ---- clipboard ----
@@ -467,8 +562,12 @@ class Store(private val context: Context) {
                     decodeSkills(String(bytes))
                 }
                 val before = skills.size
-                updateSkills(mergeSkills(skills, incoming))
-                say("Imported ${skills.size - before} of ${incoming.size} skills (duplicates skipped)")
+                val merged = mergeSkills(skills, incoming)
+                val fresh = merged.drop(before)
+                val kept = fresh.take(roomFor(before, premium))
+                updateSkills(skills + kept)
+                if (kept.size < fresh.size) upsell("Imported ${kept.size}. The free plan holds $FREE_LIMIT skills.")
+                else say("Imported ${kept.size} of ${incoming.size} skills (duplicates skipped)")
             } catch (e: Exception) {
                 say("Import failed: ${e.message}")
             }
